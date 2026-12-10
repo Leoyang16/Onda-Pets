@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Golden Retriever Max">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#F8F6F0"/>
+      <stop offset="100%" stop-color="#DCEAD9"/>
+    </radialGradient>
+    <linearGradient id="coat" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F2C879"/>
+      <stop offset="55%" stop-color="#DFAC52"/>
+      <stop offset="100%" stop-color="#C98F36"/>
+    </linearGradient>
+    <linearGradient id="muzzle" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FCE4B4"/>
+      <stop offset="100%" stop-color="#EFC67D"/>
+    </linearGradient>
+    <linearGradient id="ear" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CC8E35"/>
+      <stop offset="100%" stop-color="#A86D20"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#bg)"/>
+  <!-- Pecho y cuello -->
+  <path d="M44 240c8-44 36-70 76-70s68 26 76 70z" fill="url(#coat)"/>
+  <path d="M88 182c12 18 22 28 32 28s20-10 32-28c-10 8-21 12-32 12s-22-4-32-12z" fill="#FCE6BA" opacity=".75"/>
+  <!-- Collar verde bosque -->
+  <path d="M74 184c14 14 30 20 46 20s32-6 46-20l5 12c-16 14-33 21-51 21s-35-7-51-21z" fill="#2C3E2E"/>
+  <circle cx="120" cy="214" r="8" fill="#B7CEB5" stroke="#2C3E2E" stroke-width="2"/>
+  <!-- Orejas caídas -->
+  <path d="M62 76c-20 12-28 46-20 72 4 13 15 17 22 10 8-8 10-32 12-56z" fill="url(#ear)"/>
+  <path d="M178 76c20 12 28 46 20 72-4 13-15 17-22 10-8-8-10-32-12-56z" fill="url(#ear)"/>
+  <!-- Cabeza -->
+  <path d="M64 110c0-38 23-62 56-62s56 24 56 62c0 35-21 64-56 64s-56-29-56-64z" fill="url(#coat)"/>
+  <!-- Frente suave -->
+  <ellipse cx="120" cy="84" rx="34" ry="22" fill="#F6D593" opacity=".55"/>
+  <!-- Cejas expresivas -->
+  <path d="M84 92c5-4 12-5 17-2" fill="none" stroke="#B67828" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M156 92c-5-4-12-5-17-2" fill="none" stroke="#B67828" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Ojos -->
+  <circle cx="95" cy="105" r="7.2" fill="#2B1E16"/>
+  <circle cx="145" cy="105" r="7.2" fill="#2B1E16"/>
+  <circle cx="93" cy="102.5" r="2.3" fill="#FFFFFF"/>
+  <circle cx="143" cy="102.5" r="2.3" fill="#FFFFFF"/>
+  <!-- Hocico -->
+  <ellipse cx="120" cy="138" rx="32" ry="25" fill="url(#muzzle)"/>
+  <!-- Nariz -->
+  <path d="M107 126c0-6 6-9 13-9s13 3 13 9c0 6-7 12-13 12s-13-6-13-12z" fill="#2C2420"/>
+  <ellipse cx="115" cy="123" rx="4" ry="2" fill="#5A4E47" opacity=".65"/>
+  <!-- Sonrisa y lengua -->
+  <path d="M120 138v10" stroke="#3D2B20" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M104 146c5 7 11 9 16 4 5 5 11 3 16-4" fill="none" stroke="#3D2B20" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M113 151c0 10 3 16 7 16s7-6 7-16z" fill="#E38B8B"/>
+  <path d="M120 152v11" stroke="#C56D6D" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

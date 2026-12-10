@@ -1,0 +1,3 @@
+Actualización final Onda Pets para MAMP.
+Copia index.html, app.js, estilos.css y api.php a tu carpeta existente onda-pets. Conserva config.php, database.sql y las imágenes. No reimportes la base de datos. Si ya configuraste los datos reales de contacto en app.js, copia esos valores al nuevo objeto clinica.
+Recarga con Cmd+Shift+R. Prueba las tarjetas de inicio, navegación, acceso privado, carrito y contacto. Los pedidos son para pago al recoger. No hay cobro en línea ni envío automático de correo.

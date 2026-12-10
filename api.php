@@ -1,0 +1,37 @@
+<?php
+require 'config.php';
+session_set_cookie_params(['httponly'=>true,'samesite'=>'Strict','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
+session_start();
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+function fail($msg,$code=400){http_response_code($code);echo json_encode(['error'=>$msg]);exit;}
+function run($sql,$args=[]){global $db;$s=$db->prepare($sql);$s->execute($args);return $s;}
+function currentUser(){return $_SESSION['user']??null;}
+function requireUser(){if(!currentUser())fail('Inicia sesión.',401);return currentUser()['id'];}
+function requireAdmin(){$u=currentUser();if(!$u||($u['role']??'')!=='admin')fail('Acceso restringido a administradores.',403);return $u['id'];}
+function state(){ $u=currentUser(); $pets=[];$orders=[];if($u){foreach(run('SELECT datos FROM mascotas WHERE usuario_id=? ORDER BY id',[$u['id']])->fetchAll(PDO::FETCH_COLUMN) as $p)$pets[]=json_decode($p,true);foreach(run('SELECT * FROM pedidos WHERE usuario_id=? ORDER BY fecha DESC',[$u['id']])->fetchAll(PDO::FETCH_ASSOC) as $o){$items=[];foreach(run('SELECT producto_id,cantidad FROM detalle_pedido WHERE pedido_id=?',[$o['id']])->fetchAll(PDO::FETCH_ASSOC) as $i)$items[$i['producto_id']]=(int)$i['cantidad'];$orders[]=['id'=>$o['id'],'date'=>$o['fecha'],'items'=>(object)$items,'total'=>(float)$o['total']];}}return ['user'=>$u,'pets'=>$pets,'orders'=>$orders,'csrf'=>$_SESSION['csrf'],'products'=>run('SELECT * FROM productos ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)];}
+try {
+$db=db();$_SESSION['csrf']??=bin2hex(random_bytes(32));$action=$_GET['action']??'state';
+if($action==='state'){echo json_encode(state());exit;}
+if($action==='admin_state'){requireAdmin();echo json_encode(['inventario'=>run('SELECT * FROM inventario ORDER BY nombre')->fetchAll(PDO::FETCH_ASSOC),'expedientes'=>run('SELECT * FROM expedientes ORDER BY id DESC')->fetchAll(PDO::FETCH_ASSOC),'solicitudes'=>run('SELECT COUNT(*) FROM solicitudes')->fetchColumn()]);exit;}
+if($_SERVER['REQUEST_METHOD']!=='POST')fail('Método inválido',405);
+if(!hash_equals($_SESSION['csrf'],$_SERVER['HTTP_X_CSRF_TOKEN']??''))fail('Sesión inválida. Recarga la página.',403);
+$d=json_decode(file_get_contents('php://input'),true);if(!is_array($d))fail('Datos inválidos');
+switch($action){
+case 'login': case 'register':
+$email=strtolower(trim($d['email']??''));$pass=$d['password']??'';if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($pass)<6||strlen($pass)>72)fail('Correo o contraseña inválidos.');
+if($action==='register'){$name=trim($d['name']??'');if(!$name||strlen($name)>150)fail('Nombre inválido');if(run('SELECT id FROM usuarios WHERE email=?',[$email])->fetch())fail('Correo ya registrado');run('INSERT INTO usuarios(name,email,password) VALUES(?,?,?)',[$name,$email,password_hash($pass,PASSWORD_DEFAULT)]);}
+$u=run('SELECT * FROM usuarios WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);if(!$u||!password_verify($pass,$u['password']))fail('Correo o contraseña incorrectos.',401);session_regenerate_id(true);unset($u['password']);$_SESSION['user']=$u;break;
+case 'logout': unset($_SESSION['user']);session_regenerate_id(true);break;
+case 'pets': $id=requireUser();$list=$d['pets']??null;if(!is_array($list)||count($list)>100)fail('Lista inválida');foreach($list as $p){if(empty(trim($p['Nombre']??''))||empty(trim($p['Especie']??'')))fail('Nombre y especie requeridos');if(!empty($p['foto'])&&!preg_match('~^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$~D',$p['foto']))fail('Formato de foto inválido');if(strlen(json_encode($p))>3000000)fail('Mascota demasiado grande');}$db->beginTransaction();run('DELETE FROM mascotas WHERE usuario_id=?',[$id]);foreach($list as $p)run('INSERT INTO mascotas(usuario_id,datos) VALUES(?,?)',[$id,json_encode($p,JSON_UNESCAPED_UNICODE)]);$db->commit();break;
+case 'contact': $nombre=trim($d['Nombre completo']??$d['Nombre y apellidos']??'');$correo=$d['Correo electrónico']??'';$motivo=$d['Motivo de consulta']??$d['Asunto o motivo de consulta']??'';$notas=trim($d['Notas adicionales']??$d['Mensaje']??'');$motivosValidos=['Consulta general','Vacunación','Estética','Urgencia','Solicitar cita','Servicios veterinarios','Productos y pedidos','Otra consulta'];if(empty($nombre)||!filter_var($correo,FILTER_VALIDATE_EMAIL)||!in_array($motivo,$motivosValidos,true))fail('Completa nombre, correo y motivo de consulta');if(isset($d['Nombre completo'])&&(empty(trim($d['Teléfono']??''))||empty(trim($d['Nombre de la mascota']??''))||empty(trim($d['Fecha y hora disponible']??''))))fail('Completa teléfono, nombre de la mascota y horario disponible');if(strlen($notas)>8000)fail('Notas demasiado largas');run('INSERT INTO solicitudes(datos) VALUES(?)',[json_encode($d,JSON_UNESCAPED_UNICODE)]);break;
+case 'order': $c=$d['customer']??[];if(empty(trim($c['name']??''))||empty(trim($c['phone']??''))||!filter_var($c['email']??'',FILTER_VALIDATE_EMAIL))fail('Completa tus datos');$items=$d['items']??[];if(!is_array($items)||!count($items))fail('Carrito vacío');$total=0;$lines=[];foreach($items as $i=>$q){if(!is_int($q)||$q<1||$q>99)fail('Cantidad inválida (1–99)');$p=run('SELECT precio FROM productos WHERE id=?',[$i])->fetchColumn();if($p===false)fail('Producto inexistente');$total+=(int)round($p*100)*$q;$lines[]=[$i,$q,$p];}$folio='OP-'.bin2hex(random_bytes(8));$db->beginTransaction();run('INSERT INTO pedidos(id,usuario_id,cliente,total) VALUES(?,?,?,?)',[$folio,currentUser()['id']??null,json_encode($c),$total/100]);foreach($lines as $l)run('INSERT INTO detalle_pedido VALUES(?,?,?,?)',[$folio,...$l]);$db->commit();echo json_encode(['id'=>$folio,'total'=>$total/100]);exit;
+case 'inv_update': requireAdmin();$id=(int)($d['id']??0);$qty=(int)($d['cantidad']??-1);if(!$id||$qty<0)fail('Datos inválidos');run('UPDATE inventario SET cantidad=? WHERE id=?',[$qty,$id]);echo json_encode(['ok'=>true]);exit;
+case 'inv_add': requireAdmin();$sku=trim($d['sku']??'');$nom=trim($d['nombre']??'');$cat=trim($d['categoria']??'');$qty=(int)($d['cantidad']??0);$umb=(int)($d['umbral_bajo']??5);$cad=$d['caducidad']??null;if(!$sku||!$nom||!$cat)fail('SKU, nombre y categoría son requeridos');if(run('SELECT id FROM inventario WHERE sku=?',[$sku])->fetch())fail('SKU ya existe');run('INSERT INTO inventario(sku,nombre,categoria,cantidad,umbral_bajo,caducidad) VALUES(?,?,?,?,?,?)',[$sku,$nom,$cat,$qty,$umb,$cad?:null]);echo json_encode(['ok'=>true,'id'=>$db->lastInsertId()]);exit;
+case 'inv_delete': requireAdmin();$id=(int)($d['id']??0);if(!$id)fail('ID inválido');run('DELETE FROM inventario WHERE id=?',[$id]);echo json_encode(['ok'=>true]);exit;
+case 'exp_add': requireAdmin();$m=trim($d['mascota']??'');$e=trim($d['especie']??'');$r=trim($d['raza']??'');$du=trim($d['dueno']??'');$uc=$d['ultima_consulta']??null;$mo=trim($d['motivo']??'');$no=trim($d['notas']??'');if(!$m||!$e||!$du)fail('Mascota, especie y dueño son requeridos');run('INSERT INTO expedientes(mascota,especie,raza,dueno,ultima_consulta,motivo,notas) VALUES(?,?,?,?,?,?,?)',[$m,$e,$r,$du,$uc?:null,$mo,$no]);echo json_encode(['ok'=>true,'id'=>$db->lastInsertId()]);exit;
+case 'exp_delete': requireAdmin();$id=(int)($d['id']??0);if(!$id)fail('ID inválido');run('DELETE FROM expedientes WHERE id=?',[$id]);echo json_encode(['ok'=>true]);exit;
+default: fail('Acción desconocida',404);
+}
+echo json_encode(state());
+}catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();error_log($e->getMessage());fail('Error del servidor. Revisa la configuración de MySQL y el registro de PHP.',500);}
