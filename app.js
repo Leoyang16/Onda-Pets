@@ -784,26 +784,133 @@ function toast(msg) {
   toast.timer = setTimeout(() => t.classList.remove('visible'), 2500);
 }
 
-// Sesión y datos gestionados por PHP y MySQL.
+// Sesión y datos gestionados por PHP/MySQL (con fallback automático para hosting estático como Vercel).
 let server = { user: null, pets: [], orders: [], csrf: '' };
+let staticDemoMode = false;
 const user = () => server.user;
 const pets = () => structuredClone(server.pets);
 
-async function api(action, data) {
-  const r = await fetch(
-    'api.php?action=' + action,
-    data === undefined
-      ? {}
-      : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': server.csrf }, body: JSON.stringify(data) }
-  );
-  let v;
-  try {
-    v = await r.json();
-  } catch {
-    throw Error('PHP devolvió una respuesta inválida. Revisa la configuración de Apache/MySQL.');
+const DEMO_PRODUCTS = [
+  { id: 0, categoria: 'Alimentación', nombre: 'Alimento para perro adulto', descripcion: 'Pollo y arroz · Bolsa de 3 kg', precio: '490.00' },
+  { id: 1, categoria: 'Higiene', nombre: 'Champú de cuidado suave', descripcion: 'Para perros · Botella de 250 ml', precio: '245.00' },
+  { id: 2, categoria: 'Juguetes', nombre: 'Cuerda de algodón', descripcion: 'Para perros · Tamaño mediano', precio: '175.00' },
+  { id: 3, categoria: 'Accesorios', nombre: 'Cama de descanso', descripcion: 'Perros y gatos · 60 × 45 cm', precio: '780.00' }
+];
+
+const DEMO_INV = [
+  { id: 1, sku: 'MED-001', nombre: 'Amoxicilina 250mg', categoria: 'Medicamentos', cantidad: 48, umbral_bajo: 10, caducidad: '2027-06-15' },
+  { id: 2, sku: 'MED-002', nombre: 'Meloxicam 1.5mg/mL', categoria: 'Medicamentos', cantidad: 12, umbral_bajo: 10, caducidad: '2027-03-20' },
+  { id: 3, sku: 'MED-003', nombre: 'Metronidazol 500mg', categoria: 'Medicamentos', cantidad: 3, umbral_bajo: 10, caducidad: '2027-01-10' },
+  { id: 4, sku: 'VAC-001', nombre: 'Vacuna Polivalente DHPPI', categoria: 'Vacunas', cantidad: 22, umbral_bajo: 8, caducidad: '2027-02-28' },
+  { id: 5, sku: 'VAC-002', nombre: 'Vacuna Antirrábica', categoria: 'Vacunas', cantidad: 0, umbral_bajo: 8, caducidad: '2026-12-31' },
+  { id: 6, sku: 'VAC-003', nombre: 'Vacuna KC (Tos de perreras)', categoria: 'Vacunas', cantidad: 15, umbral_bajo: 8, caducidad: '2027-05-15' },
+  { id: 7, sku: 'INS-001', nombre: 'Jeringas 3mL estériles (caja)', categoria: 'Insumos', cantidad: 6, umbral_bajo: 5, caducidad: null },
+  { id: 8, sku: 'INS-002', nombre: 'Guantes de nitrilo M (caja)', categoria: 'Insumos', cantidad: 2, umbral_bajo: 5, caducidad: null },
+  { id: 9, sku: 'INS-003', nombre: 'Gasas estériles (paquete)', categoria: 'Insumos', cantidad: 0, umbral_bajo: 5, caducidad: null },
+  { id: 10, sku: 'ALI-001', nombre: 'Dieta renal canina 3kg', categoria: 'Nutrición clínica', cantidad: 9, umbral_bajo: 4, caducidad: '2027-08-01' },
+  { id: 11, sku: 'ALI-002', nombre: 'Dieta hepática felina 1.5kg', categoria: 'Nutrición clínica', cantidad: 7, umbral_bajo: 4, caducidad: '2027-07-20' },
+  { id: 12, sku: 'INS-004', nombre: 'Suturas absorbibles 3-0', categoria: 'Insumos', cantidad: 18, umbral_bajo: 5, caducidad: null }
+];
+
+function demoApi(action, data = {}) {
+  const store = read('onda_demo_db', {
+    user: null,
+    pets: [],
+    orders: [],
+    inventario: DEMO_INV,
+    expedientes: [],
+    solicitudes: 0
+  });
+  const persist = () => save('onda_demo_db', store);
+  const stateResp = () => ({ user: store.user, pets: store.pets, orders: store.orders, csrf: 'demo', products: DEMO_PRODUCTS });
+
+  if (action === 'state') return stateResp();
+  if (action === 'login') {
+    const email = String(data.email || '').trim().toLowerCase();
+    const pass = String(data.password || '');
+    if (email === 'admin@ondapets.com' && pass === 'OndaPets123') {
+      store.user = { id: 2, name: 'Dra. Sofía Ruiz', email, role: 'admin' };
+      persist();
+      return stateResp();
+    }
+    if ((email === 'demo@ondapets.com' && pass === 'OndaPets123') || (email && pass.length >= 6)) {
+      store.user = { id: 1, name: email === 'demo@ondapets.com' ? 'Cliente de prueba' : email.split('@')[0], email, role: 'cliente' };
+      persist();
+      return stateResp();
+    }
+    throw Error('Correo o contraseña incorrectos.');
   }
-  if (!r.ok) throw Error(v.error || 'Error de conexión');
-  return v;
+  if (action === 'register') {
+    const email = String(data.email || '').trim().toLowerCase();
+    store.user = { id: Date.now(), name: String(data.name || 'Cliente').trim(), email, role: 'cliente' };
+    persist();
+    return stateResp();
+  }
+  if (action === 'logout') { store.user = null; persist(); return stateResp(); }
+  if (action === 'pets') { store.pets = data.pets || []; persist(); return stateResp(); }
+  if (action === 'contact') { store.solicitudes = (store.solicitudes || 0) + 1; persist(); return stateResp(); }
+  if (action === 'order') {
+    const items = data.items || {};
+    const total = Object.keys(items).reduce((s, i) => s + Number(DEMO_PRODUCTS[i]?.precio || 0) * items[i], 0);
+    const folio = 'OP-' + Math.random().toString(16).slice(2, 10).toUpperCase();
+    store.orders.unshift({ id: folio, date: new Date().toISOString().slice(0, 16).replace('T', ' '), items, total });
+    persist();
+    return { id: folio, total };
+  }
+  if (action === 'admin_state') return { inventario: store.inventario, expedientes: store.expedientes, solicitudes: store.solicitudes };
+  if (action === 'inv_update') {
+    const it = store.inventario.find(x => Number(x.id) === Number(data.id));
+    if (it) it.cantidad = Math.max(0, Number(data.cantidad));
+    persist();
+    return { ok: true };
+  }
+  if (action === 'inv_add') {
+    store.inventario.push({ id: Date.now(), ...data });
+    persist();
+    return { ok: true };
+  }
+  if (action === 'inv_delete') {
+    store.inventario = store.inventario.filter(x => Number(x.id) !== Number(data.id));
+    persist();
+    return { ok: true };
+  }
+  if (action === 'exp_add') {
+    store.expedientes.unshift({ id: Date.now(), ...data });
+    persist();
+    return { ok: true };
+  }
+  if (action === 'exp_delete') {
+    store.expedientes = store.expedientes.filter(x => Number(x.id) !== Number(data.id));
+    persist();
+    return { ok: true };
+  }
+  return stateResp();
+}
+
+async function api(action, data) {
+  if (staticDemoMode) return demoApi(action, data);
+  try {
+    const r = await fetch(
+      'api.php?action=' + action,
+      data === undefined
+        ? {}
+        : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': server.csrf }, body: JSON.stringify(data) }
+    );
+    const ct = r.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      staticDemoMode = true;
+      return demoApi(action, data);
+    }
+    const v = await r.json();
+    if (!r.ok) throw Error(v.error || 'Error de conexión');
+    return v;
+  } catch (err) {
+    if (err instanceof SyntaxError || err.name === 'TypeError') {
+      staticDemoMode = true;
+      return demoApi(action, data);
+    }
+    throw err;
+  }
 }
 
 async function sync(action, data) {
